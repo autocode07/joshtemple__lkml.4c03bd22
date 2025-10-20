@@ -184,20 +184,6 @@ class Parser:
         for token_type in token_types:
             if not issubclass(token_type, tokens.Token):
                 raise TypeError(f"{token_type} is not a valid token type.")
-
-        try:
-            token = self.peek()
-        except IndexError:
-            # Reached the end of the stream
-            result = False
-        else:
-            if type(token) in token_types:
-                result = True
-            else:
-                result = False
-        finally:
-            if skip_trivia:
-                self.jump_to_index(mark)
         return result
 
     def parse(self) -> tree.DocumentNode:
