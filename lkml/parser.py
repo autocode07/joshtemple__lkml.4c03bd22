@@ -93,6 +93,68 @@ class Parser:
 
     """
 
+    @backtrack_if_none
+    def parse_list(self) -> Optional[tree.ListNode]:
+        """Returns a node that represents a LookML list.
+
+        Grammar: ``list`` ← ``key "[" csv? "]"``
+
+        Returns:
+            A node with the parsed list or None if the grammar doesn't match
+
+        """
+        if self.log_debug:
+            grammar = "[list] = key '[' csv? ']'"
+            logger.debug("%sTry to parse %s", self.depth * DELIMITER, grammar)
+
+        key = self.parse_key()
+        if key is None:
+            return key
+
+        prefix = self.consume_trivia()
+        if self.check(tokens.ListStartToken):
+            self.advance()
+            left_bracket = tree.LeftBracket(prefix=prefix)
+        else:
+            return None
+
+        csv = self.parse_csv()
+        csv = csv or CommaSeparatedValues()
+
+        if self.check(tokens.ListEndToken, skip_trivia=True):
+            prefix = self.consume_trivia()
+            self.advance()
+            suffix = self.consume_trivia()
+            right_bracket = tree.RightBracket(prefix=prefix, suffix=suffix)
+            node = tree.ListNode(
+                type=key[0],
+                colon=key[1],
+                left_bracket=left_bracket,
+                items=csv.values,
+                right_bracket=right_bracket,
+                trailing_comma=csv.trailing_comma,
+            )
+            if self.log_debug:
+                logger.debug("%sSuccessfully parsed a list.", self.depth * DELIMITER)
+            return node
+        else:
+            return None
+
+    def consume(self) -> tokens.Token:
+        """Returns the current index character and advances the index by 1 token."""
+        self.advance()
+        return self.tokens[self.index - 1]
+
+    def consume_trivia(self) -> str:
+        """Returns all continuous trivia values."""
+        trivia = ""
+        while True:
+            if self.check(tokens.CommentToken, tokens.WhitespaceToken):
+                trivia += self.consume_token_value()
+            else:
+                break
+        return trivia
+
     def __init__(self, stream: Sequence[tokens.Token]):
         """Initializes the Parser with a stream of tokens and sets the index.
 
@@ -114,44 +176,19 @@ class Parser:
         self.depth: int = -1
         self.log_debug: bool = logger.isEnabledFor(logging.DEBUG)
 
-    def jump_to_index(self, index: int):
-        """Sets the parser index to a specified value."""
-        self.index = index
+    def parse(self) -> tree.DocumentNode:
+        """Main method of this class and a wrapper for the container parser.
 
-    def peek(self) -> tokens.Token:
-        """Returns the token at the current index."""
-        return self.tokens[self.index]
-
-    def advance(self, length: int = 1):
-        """Moves the index forward by n characters.
-
-        Args:
-            length: The number of positions forward to move the index.
+        Returns:
+            A document node, the root node of the LookML parse tree.
 
         """
-        self.index += length
-
-    def consume(self) -> tokens.Token:
-        """Returns the current index character and advances the index by 1 token."""
-        self.advance()
-        return self.tokens[self.index - 1]
-
-    def consume_token_value(self) -> str:
-        """Returns the value of the current index token, advancing the index 1 token."""
-        token = self.consume()
-        if token.value is None:
-            raise ValueError("Token %s does not have a consumable value." % token)
-        return token.value
-
-    def consume_trivia(self) -> str:
-        """Returns all continuous trivia values."""
-        trivia = ""
-        while True:
-            if self.check(tokens.CommentToken, tokens.WhitespaceToken):
-                trivia += self.consume_token_value()
-            else:
-                break
-        return trivia
+        if self.check(tokens.StreamStartToken):
+            self.advance()
+        prefix = self.consume_trivia()
+        container = self.parse_container()
+        suffix = self.consume_trivia()
+        return tree.DocumentNode(container, prefix, suffix)
 
     def check(
         self, *token_types: Type[tokens.Token], skip_trivia: bool = False
@@ -200,65 +237,16 @@ class Parser:
                 self.jump_to_index(mark)
         return result
 
-    def parse(self) -> tree.DocumentNode:
-        """Main method of this class and a wrapper for the container parser.
+    def consume_token_value(self) -> str:
+        """Returns the value of the current index token, advancing the index 1 token."""
+        token = self.consume()
+        if token.value is None:
+            raise ValueError("Token %s does not have a consumable value." % token)
+        return token.value
 
-        Returns:
-            A document node, the root node of the LookML parse tree.
-
-        """
-        if self.check(tokens.StreamStartToken):
-            self.advance()
-        prefix = self.consume_trivia()
-        container = self.parse_container()
-        suffix = self.consume_trivia()
-        return tree.DocumentNode(container, prefix, suffix)
-
-    @backtrack_if_none
-    def parse_container(self) -> tree.ContainerNode:
-        """Returns a container node that contains any number of children.
-
-        Grammar: ``expression`` ← ``(block / pair / list)*``
-
-        Returns:
-            A node with the parsed container or None if the grammar doesn't match.
-
-        Raises:
-            SyntaxError: If unable to find a matching grammar rule for the stream
-
-        """
-        if self.log_debug:
-            grammar = "[expression] = (block / pair / list)*"
-            logger.debug("%sTry to parse %s", self.depth * DELIMITER, grammar)
-        items: List[Union[tree.BlockNode, tree.PairNode, tree.ListNode]] = []
-        while not self.check(
-            tokens.StreamEndToken, tokens.BlockEndToken, skip_trivia=True
-        ):
-            block = self.parse_block()
-            if block is not None:
-                items.append(block)
-                continue
-
-            pair = self.parse_pair()
-            if pair is not None:
-                items.append(pair)
-                continue
-
-            list_ = self.parse_list()
-            if list_ is not None:
-                items.append(list_)
-                continue
-
-            token = self.tokens[self.progress]
-            raise SyntaxError(
-                f"Unable to find a matching expression for '{token.id}' "
-                f"on line {token.line_number}"
-            )
-
-        container = tree.ContainerNode(items=tuple(items), top_level=self.depth == 0)
-        if self.log_debug:
-            logger.debug("%sSuccessfully parsed expression.", self.depth * DELIMITER)
-        return container
+    def jump_to_index(self, index: int):
+        """Sets the parser index to a specified value."""
+        self.index = index
 
     @backtrack_if_none
     def parse_block(self) -> Optional[tree.BlockNode]:
@@ -342,131 +330,6 @@ class Parser:
         return pair
 
     @backtrack_if_none
-    def parse_key(self) -> Optional[Tuple[tree.SyntaxToken, tree.Colon]]:
-        """Returns a syntax token that represents a literal key and colon character.
-
-        Grammar: ``key`` ← ``literal ":"``
-
-        Returns:
-            A tuple of syntax tokens with the parsed key and colon or None if the
-            grammar doesn't match.
-
-        """
-        if self.log_debug:
-            grammar = "[key] = literal ':'"
-            logger.debug("%sTry to parse %s", self.depth * DELIMITER, grammar)
-        prefix = self.consume_trivia()
-        if self.check(tokens.LiteralToken):
-            key = tree.SyntaxToken(self.consume_token_value(), prefix=prefix)
-        else:
-            return None
-
-        prefix = self.consume_trivia()
-        if self.check(tokens.ValueToken):
-            self.advance()
-            suffix = self.consume_trivia()
-            colon = tree.Colon(prefix=prefix, suffix=suffix)
-        else:
-            return None
-
-        if self.log_debug:
-            logger.debug("%sSuccessfully parsed key.", self.depth * DELIMITER)
-        return key, colon
-
-    @backtrack_if_none
-    def parse_value(
-        self, parse_prefix: bool = False, parse_suffix: bool = False
-    ) -> Optional[tree.SyntaxToken]:
-        """Returns a syntax token that represents a value.
-
-        Grammar: ``value`` ← ``literal / quoted_literal / expression_block``
-
-        Returns:
-            A syntax token with the parsed value or None if the grammar doesn't match.
-
-        """
-        if self.log_debug:
-            grammar = "[value] = literal / quoted_literal / expression_block"
-            logger.debug("%sTry to parse %s", self.depth * DELIMITER, grammar)
-
-        prefix = self.consume_trivia() if parse_prefix else ""
-
-        if self.check(tokens.LiteralToken):
-            value = self.consume_token_value()
-            suffix = self.consume_trivia() if parse_suffix else ""
-            if self.log_debug:
-                logger.debug("%sSuccessfully parsed value.", self.depth * DELIMITER)
-            return tree.SyntaxToken(value, prefix, suffix)
-        elif self.check(tokens.QuotedLiteralToken):
-            value = self.consume_token_value()
-            suffix = self.consume_trivia() if parse_suffix else ""
-            if self.log_debug:
-                logger.debug("%sSuccessfully parsed value.", self.depth * DELIMITER)
-            return tree.QuotedSyntaxToken(value, prefix, suffix)
-        elif self.check(tokens.ExpressionBlockToken):
-            value = self.consume_token_value()
-            expr_prefix, value, expr_suffix = utils.strip(value)
-            prefix += expr_prefix
-
-            if self.check(tokens.ExpressionBlockEndToken):
-                self.advance()
-            else:
-                return None
-            suffix = self.consume_trivia() if parse_suffix else ""
-            if self.log_debug:
-                logger.debug("%sSuccessfully parsed value.", self.depth * DELIMITER)
-            return tree.ExpressionSyntaxToken(value, prefix, suffix, expr_suffix)
-        else:
-            return None
-
-    @backtrack_if_none
-    def parse_list(self) -> Optional[tree.ListNode]:
-        """Returns a node that represents a LookML list.
-
-        Grammar: ``list`` ← ``key "[" csv? "]"``
-
-        Returns:
-            A node with the parsed list or None if the grammar doesn't match
-
-        """
-        if self.log_debug:
-            grammar = "[list] = key '[' csv? ']'"
-            logger.debug("%sTry to parse %s", self.depth * DELIMITER, grammar)
-
-        key = self.parse_key()
-        if key is None:
-            return key
-
-        prefix = self.consume_trivia()
-        if self.check(tokens.ListStartToken):
-            self.advance()
-            left_bracket = tree.LeftBracket(prefix=prefix)
-        else:
-            return None
-
-        csv = self.parse_csv()
-        csv = csv or CommaSeparatedValues()
-
-        if self.check(tokens.ListEndToken, skip_trivia=True):
-            prefix = self.consume_trivia()
-            self.advance()
-            suffix = self.consume_trivia()
-            right_bracket = tree.RightBracket(prefix=prefix, suffix=suffix)
-            node = tree.ListNode(
-                type=key[0],
-                colon=key[1],
-                left_bracket=left_bracket,
-                items=csv.values,
-                right_bracket=right_bracket,
-                trailing_comma=csv.trailing_comma,
-            )
-            if self.log_debug:
-                logger.debug("%sSuccessfully parsed a list.", self.depth * DELIMITER)
-            return node
-        else:
-            return None
-
-    @backtrack_if_none
     def parse_csv(self) -> Optional[CommaSeparatedValues]:
         """Returns a CSV object that represents comma-separated LookML values.
 
@@ -531,3 +394,140 @@ class Parser:
                 "%sSuccessfully parsed comma-separated values.", self.depth * DELIMITER
             )
         return csv
+
+    def advance(self, length: int = 1):
+        """Moves the index forward by n characters.
+
+        Args:
+            length: The number of positions forward to move the index.
+
+        """
+        self.index += length
+
+    def peek(self) -> tokens.Token:
+        """Returns the token at the current index."""
+        return self.tokens[self.index]
+
+    @backtrack_if_none
+    def parse_container(self) -> tree.ContainerNode:
+        """Returns a container node that contains any number of children.
+
+        Grammar: ``expression`` ← ``(block / pair / list)*``
+
+        Returns:
+            A node with the parsed container or None if the grammar doesn't match.
+
+        Raises:
+            SyntaxError: If unable to find a matching grammar rule for the stream
+
+        """
+        if self.log_debug:
+            grammar = "[expression] = (block / pair / list)*"
+            logger.debug("%sTry to parse %s", self.depth * DELIMITER, grammar)
+        items: List[Union[tree.BlockNode, tree.PairNode, tree.ListNode]] = []
+        while not self.check(
+            tokens.StreamEndToken, tokens.BlockEndToken, skip_trivia=True
+        ):
+            block = self.parse_block()
+            if block is not None:
+                items.append(block)
+                continue
+
+            pair = self.parse_pair()
+            if pair is not None:
+                items.append(pair)
+                continue
+
+            list_ = self.parse_list()
+            if list_ is not None:
+                items.append(list_)
+                continue
+
+            token = self.tokens[self.progress]
+            raise SyntaxError(
+                f"Unable to find a matching expression for '{token.id}' "
+                f"on line {token.line_number}"
+            )
+
+        container = tree.ContainerNode(items=tuple(items), top_level=self.depth == 0)
+        if self.log_debug:
+            logger.debug("%sSuccessfully parsed expression.", self.depth * DELIMITER)
+        return container
+
+    @backtrack_if_none
+    def parse_value(
+        self, parse_prefix: bool = False, parse_suffix: bool = False
+    ) -> Optional[tree.SyntaxToken]:
+        """Returns a syntax token that represents a value.
+
+        Grammar: ``value`` ← ``literal / quoted_literal / expression_block``
+
+        Returns:
+            A syntax token with the parsed value or None if the grammar doesn't match.
+
+        """
+        if self.log_debug:
+            grammar = "[value] = literal / quoted_literal / expression_block"
+            logger.debug("%sTry to parse %s", self.depth * DELIMITER, grammar)
+
+        prefix = self.consume_trivia() if parse_prefix else ""
+
+        if self.check(tokens.LiteralToken):
+            value = self.consume_token_value()
+            suffix = self.consume_trivia() if parse_suffix else ""
+            if self.log_debug:
+                logger.debug("%sSuccessfully parsed value.", self.depth * DELIMITER)
+            return tree.SyntaxToken(value, prefix, suffix)
+        elif self.check(tokens.QuotedLiteralToken):
+            value = self.consume_token_value()
+            suffix = self.consume_trivia() if parse_suffix else ""
+            if self.log_debug:
+                logger.debug("%sSuccessfully parsed value.", self.depth * DELIMITER)
+            return tree.QuotedSyntaxToken(value, prefix, suffix)
+        elif self.check(tokens.ExpressionBlockToken):
+            value = self.consume_token_value()
+            expr_prefix, value, expr_suffix = utils.strip(value)
+            prefix += expr_prefix
+
+            if self.check(tokens.ExpressionBlockEndToken):
+                self.advance()
+            else:
+                return None
+            suffix = self.consume_trivia() if parse_suffix else ""
+            if self.log_debug:
+                logger.debug("%sSuccessfully parsed value.", self.depth * DELIMITER)
+            return tree.ExpressionSyntaxToken(value, prefix, suffix, expr_suffix)
+        else:
+            return None
+
+    @backtrack_if_none
+    def parse_key(self) -> Optional[Tuple[tree.SyntaxToken, tree.Colon]]:
+        """Returns a syntax token that represents a literal key and colon character.
+
+        Grammar: ``key`` ← ``literal ":"``
+
+        Returns:
+            A tuple of syntax tokens with the parsed key and colon or None if the
+            grammar doesn't match.
+
+        """
+        if self.log_debug:
+            grammar = "[key] = literal ':'"
+            logger.debug("%sTry to parse %s", self.depth * DELIMITER, grammar)
+        prefix = self.consume_trivia()
+        if self.check(tokens.LiteralToken):
+            key = tree.SyntaxToken(self.consume_token_value(), prefix=prefix)
+        else:
+            return None
+
+        prefix = self.consume_trivia()
+        if self.check(tokens.ValueToken):
+            self.advance()
+            suffix = self.consume_trivia()
+            colon = tree.Colon(prefix=prefix, suffix=suffix)
+        else:
+            return None
+
+        if self.log_debug:
+            logger.debug("%sSuccessfully parsed key.", self.depth * DELIMITER)
+        return key, colon
