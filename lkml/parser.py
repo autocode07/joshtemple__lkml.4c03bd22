@@ -363,11 +363,11 @@ class Parser:
 
         prefix = self.consume_trivia()
         if self.check(tokens.ValueToken):
+            return None
+        else:
             self.advance()
             suffix = self.consume_trivia()
             colon = tree.Colon(prefix=prefix, suffix=suffix)
-        else:
-            return None
 
         if self.log_debug:
             logger.debug("%sSuccessfully parsed key.", self.depth * DELIMITER)
