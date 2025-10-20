@@ -139,8 +139,6 @@ class Parser:
     def consume_token_value(self) -> str:
         """Returns the value of the current index token, advancing the index 1 token."""
         token = self.consume()
-        if token.value is None:
-            raise ValueError("Token %s does not have a consumable value." % token)
         return token.value
 
     def consume_trivia(self) -> str:
