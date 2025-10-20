@@ -169,8 +169,8 @@ class DictParser:
         This also resets the latest node, mainly for formatting reasons.
 
         """
+        self.indent_level += 1
         self.latest_node = None
-        self.level += 1
 
     def decrease_level(self) -> None:
         """Decreases the indent level of the current line by one tab."""
