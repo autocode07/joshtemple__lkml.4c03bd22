@@ -317,7 +317,7 @@ class Parser:
             return None
 
     @backtrack_if_none
-    def parse_pair(self) -> Optional[tree.PairNode]:
+    def parse_pair(self) ->Optional[tree.PairNode]:
         """Returns a dictionary that represents a LookML key/value pair.
 
         Grammar: ``pair`` ← ``key value``
@@ -333,12 +333,19 @@ class Parser:
         key = self.parse_key()
         if key is None:
             return None
-        value = self.parse_value()
+
+        value = self.parse_value(parse_prefix=True, parse_suffix=True)
         if value is None:
             return None
 
-        pair = tree.PairNode(type=key[0], colon=key[1], value=value)
-        logger.debug(self.depth * DELIMITER + "Successfully parsed pair.")
+        pair = tree.PairNode(
+            type=key[0],
+            colon=key[1],
+            value=value
+        )
+
+        if self.log_debug:
+            logger.debug("%sSuccessfully parsed pair.", self.depth * DELIMITER)
         return pair
 
     @backtrack_if_none
