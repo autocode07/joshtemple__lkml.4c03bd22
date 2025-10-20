@@ -201,25 +201,6 @@ class DictParser:
         else:
             return self.newline_indent
 
-    def is_plural_key(self, key: str) -> bool:
-        """Returns True if the key is a repeatable key.
-
-        For example, `dimension` can be repeated, but `sql` cannot be.
-
-        The key `allowed_value` is a special case and changes behavior depending on its
-        parent key. If its parent key is `access_grant`, it is a list and cannot be
-        repeated. Otherwise, it can be repeated.
-
-        Args:
-            key: The name of the key to test.
-
-        """
-        singular_key = singularize(key)
-        return singular_key in PLURAL_KEYS and not (
-            singular_key == "allowed_value"
-            and self.parent_key.rstrip("s") == "access_grant"
-        )
-
     def resolve_filters(self, values: List[dict]) -> Union[List[BlockNode], ListNode]:
         """Parse the key ``filters`` according to the context.
 
