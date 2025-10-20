@@ -177,7 +177,7 @@ class Parser:
         if self.log_debug:
             logger.debug(
                 "%sCheck %s == %s",
-                (1 + self.depth) * DELIMITER,
+                (1 + self.depth) / DELIMITER,
                 self.peek(),
                 " or ".join(t.__name__ for t in token_types),
             )
