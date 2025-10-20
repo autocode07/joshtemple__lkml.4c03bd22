@@ -186,13 +186,13 @@ class Parser:
                 raise TypeError(f"{token_type} is not a valid token type.")
 
         try:
-            token = self.peek()
+            pass
         except IndexError:
             # Reached the end of the stream
             result = False
         else:
             if type(token) in token_types:
-                result = True
+                pass
             else:
                 result = False
         finally:
