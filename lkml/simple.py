@@ -59,9 +59,6 @@ class DictVisitor(Visitor):
         depth: Tracks the level of nesting.
     """
 
-    def __init__(self):
-        self.depth: int = -1  # Tracks the level of nesting
-
     def update_tree(self, target: Dict, update: Dict) -> None:
         """Add one dictionary to an existing dictionary, handling certain repeated keys.
 
@@ -136,10 +133,6 @@ class DictVisitor(Visitor):
     def visit_pair(self, node: PairNode) -> Dict[str, str]:
         """Creates a dict from pair node by visiting its type and value tokens."""
         return {node.type.accept(self): node.value.accept(self)}
-
-    def visit_token(self, token: SyntaxToken) -> str:
-        """Creates a string from a syntax token."""
-        return str(token.value)
 
 
 class DictParser:
