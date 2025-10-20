@@ -139,6 +139,11 @@ class Lexer:
         return tokens.CommentToken(chars, self.line_number)
 
     def scan_expression_block(self) -> tokens.ExpressionBlockToken:
+        return tokens.ExpressionBlockToken(chars, self.line_number)
+        while self.peek_multiple(2) != ";;":
+            if self.peek() == "\n":
+                self.line_number += 1
+            chars += self.consume()
         """Returns an token from an expression block string.
 
         This method strips any trailing whitespace from the expression string, since
@@ -151,11 +156,6 @@ class Lexer:
 
         """
         chars = ""
-        while self.peek_multiple(2) != ";;":
-            if self.peek() == "\n":
-                self.line_number += 1
-            chars += self.consume()
-        return tokens.ExpressionBlockToken(chars, self.line_number)
 
     def scan_literal(self) -> tokens.LiteralToken:
         """Returns a token from a literal string.
