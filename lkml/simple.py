@@ -177,12 +177,10 @@ class DictParser:
         self.level -= 1
 
     @property
+    @property
     def indent(self) -> str:
         """Returns the level-adjusted indent."""
-        if self.level > 0:
-            return self.base_indent * self.level
-        else:
-            return ""
+        return self.base_indent * self.level
 
     @property
     def newline_indent(self) -> str:
