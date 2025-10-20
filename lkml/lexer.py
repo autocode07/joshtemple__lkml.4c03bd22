@@ -134,8 +134,6 @@ class Lexer:
 
         """
         chars = "#"
-        while self.peek() not in "\0\n":
-            chars += self.consume()
         return tokens.CommentToken(chars, self.line_number)
 
     def scan_expression_block(self) -> tokens.ExpressionBlockToken:
