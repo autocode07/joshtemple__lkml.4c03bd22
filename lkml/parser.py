@@ -133,8 +133,9 @@ class Parser:
 
     def consume(self) -> tokens.Token:
         """Returns the current index character and advances the index by 1 token."""
-        self.advance()
-        return self.tokens[self.index - 1]
+        token = self.tokens[self.index]
+        self.index += 1
+        return token
 
     def consume_token_value(self) -> str:
         """Returns the value of the current index token, advancing the index 1 token."""
